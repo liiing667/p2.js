@@ -693,7 +693,10 @@ World.prototype.internalStep = function(dt){
     // update constraint equations
     var Nconstraints = constraints.length;
     for(i=0; i!==Nconstraints; i++){
-        constraints[i].update();
+        var c = constraints[i];
+        if(c.bodyA.world === this && c.bodyB.world === this){
+            c.update();
+        }
     }
 
     if(np.contactEquations.length || np.frictionEquations.length || Nconstraints){
@@ -703,7 +706,10 @@ World.prototype.internalStep = function(dt){
         Utils.appendArray(equations, np.contactEquations);
         Utils.appendArray(equations, np.frictionEquations);
         for(i=0; i!==Nconstraints; i++){
-            Utils.appendArray(equations, constraints[i].equations);
+            var c = constraints[i];
+            if(c.bodyA.world === this && c.bodyB.world === this){
+                Utils.appendArray(equations, c.equations);
+            }
         }
 
         if(this.islandSplit){
@@ -1059,7 +1065,7 @@ World.prototype.removeBody = function(body){
     var constraints = this.constraints;
     var l = constraints.length;
     while (l--) {
-        if(constraints[l].bodyA === this || constraints[l].bodyB === this){
+        if(constraints[l].bodyA === body || constraints[l].bodyB === body){
             throw new Error('Cannot remove Body from World: it still has constraints connected to it.');
         }
     }
