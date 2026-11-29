@@ -232,6 +232,22 @@ function World(options){
      * @property {OverlapKeeper} overlapKeeper
      */
     this.overlapKeeper = new OverlapKeeper();
+
+    /**
+     * Bodies queued for removal during the current step. Processed at end of internalStep().
+     * @private
+     * @property {Array} _bodiesToRemove
+     */
+    this._bodiesToRemove = [];
+
+    /**
+     * Ordered list of deletion events recorded during the current step.
+     * Each entry: { type: 'removeBody', bodyId, bodyIndex, stepTime }.
+     * Cleared at the start of each internalStep().
+     * @private
+     * @property {Array} _deletionEvents
+     */
+    this._deletionEvents = [];
 }
 World.prototype = new Object(EventEmitter.prototype);
 World.prototype.constructor = World;
@@ -542,6 +558,8 @@ var endOverlaps = [];
 World.prototype.internalStep = function(dt){
     this.stepping = true;
 
+    this._deletionEvents.length = 0;
+
     var Nsprings = this.springs.length,
         springs = this.springs,
         bodies = this.bodies,
@@ -841,6 +859,12 @@ World.prototype.internalStep = function(dt){
         }
     }
 
+    var removeQueue = this._bodiesToRemove;
+    for(var ri = 0; ri < removeQueue.length; ri++){
+        this._removeBodyNow(removeQueue[ri]);
+    }
+    removeQueue.length = 0;
+
     this.stepping = false;
 
     this.emit(postStepEvent);
@@ -1052,14 +1076,31 @@ World.prototype.addBody = function(body){
  */
 World.prototype.removeBody = function(body){
     if(this.stepping){
-        throw new Error('Bodies cannot be removed during step.');
+        if(body.world === this && this._bodiesToRemove.indexOf(body) === -1){
+            this._bodiesToRemove.push(body);
+            this._deletionEvents.push({
+                type: 'removeBody',
+                bodyId: body.id,
+                bodyIndex: body.index,
+                stepTime: this.time
+            });
+        }
+        return;
+    }
+
+    this._removeBodyNow(body);
+};
+
+World.prototype._removeBodyNow = function(body){
+    if(body.world !== this){
+        return;
     }
 
     // TODO: would it be smart to have a .constraints array on the body?
     var constraints = this.constraints;
     var l = constraints.length;
     while (l--) {
-        if(constraints[l].bodyA === this || constraints[l].bodyB === this){
+        if(constraints[l].bodyA === body || constraints[l].bodyB === body){
             throw new Error('Cannot remove Body from World: it still has constraints connected to it.');
         }
     }
@@ -1170,6 +1211,35 @@ World.prototype.clear = function(){
     while(i--){
         this.removeContactMaterial(cms[i]);
     }
+
+    this._bodiesToRemove.length = 0;
+    this._deletionEvents.length = 0;
+};
+
+/**
+ * Get an array of body indices for the current world snapshot.
+ * Useful for comparing body lists between steps.
+ * @method getBodyIndices
+ * @return {Array} Array of body indices.
+ */
+World.prototype.getBodyIndices = function(){
+    var indices = [];
+    var bodies = this.bodies;
+    for(var i = 0; i < bodies.length; i++){
+        indices.push(bodies[i].index);
+    }
+    return indices;
+};
+
+/**
+ * Get a copy of the ordered deletion events recorded during the current step.
+ * Each event has { type, bodyId, bodyIndex, stepTime }.
+ * Cleared at the start of each internalStep().
+ * @method getDeletionEvents
+ * @return {Array} Copy of deletion events array.
+ */
+World.prototype.getDeletionEvents = function(){
+    return this._deletionEvents.slice();
 };
 
 var hitTest_tmp1 = vec2.create(),

@@ -206,16 +206,158 @@ exports.integrateBody = function(test){
 exports.removeBody = {
     duringStep: function(test){
         var world = new World();
-        var body = new Body();
-        world.addBody(body);
+        var bodyA = new Body();
+        var bodyB = new Body();
+        world.addBody(bodyA);
+        world.addBody(bodyB);
+        test.equal(world.bodies.length, 2);
+
         world.on('postBroadphase', function(){
-            test.throws(function(){
-                world.removeBody(body);
-            }, 'should throw on adding bodies during step');
-            test.done();
+            world.removeBody(bodyA);
+            test.equal(world.bodies.length, 2, 'body still in array during step (deferred)');
         });
         world.step(1);
+
+        test.equal(world.bodies.length, 1, 'body removed after step');
+        test.equal(world.bodies[0], bodyB);
+        test.done();
     },
+
+    deferredOrder: function(test){
+        var world = new World();
+        var bodies = [];
+        for(var i=0; i<3; i++){
+            bodies.push(new Body());
+            world.addBody(bodies[i]);
+        }
+
+        world.on('beginContact', function(){});
+        world.on('postBroadphase', function(){
+            world.removeBody(bodies[0]);
+            world.removeBody(bodies[2]);
+            world.removeBody(bodies[1]);
+        });
+        world.step(1);
+
+        test.equal(world.bodies.length, 0, 'all bodies removed');
+        var events = world.getDeletionEvents();
+        test.equal(events.length, 3, 'three deletion events');
+        test.equal(events[0].bodyId, bodies[0].id);
+        test.equal(events[1].bodyId, bodies[2].id);
+        test.equal(events[2].bodyId, bodies[1].id);
+        test.done();
+    },
+
+    getBodyIndices: function(test){
+        var world = new World();
+        var body = new Body();
+        world.addBody(body);
+
+        var indices = world.getBodyIndices();
+        test.deepEqual(indices, [0]);
+
+        world.on('beginContact', function(){});
+        world.on('postBroadphase', function(){
+            world.removeBody(body);
+        });
+        world.step(1);
+
+        test.deepEqual(world.getBodyIndices(), [], 'body removed, indices empty');
+        test.done();
+    },
+
+    snapshotEndOfStep: function(test){
+        var world = new World();
+        var bodyA = new Body();
+        var bodyB = new Body();
+        world.addBody(bodyA);
+        world.addBody(bodyB);
+
+        var snapshotStep1;
+        var snapshotStep2;
+
+        world.on('beginContact', function(){});
+        world.on('postBroadphase', function(){
+            world.removeBody(bodyA);
+        });
+
+        world.on('postStep', function(){
+            snapshotStep1 = world.getBodyIndices();
+        });
+
+        world.step(1/60);
+        test.deepEqual(snapshotStep1, [0], 'end of step 1: only bodyB at index 0');
+
+        world.on('postStep', function(){
+            snapshotStep2 = world.getBodyIndices();
+        });
+        world.step(1/60);
+        test.deepEqual(snapshotStep2, [0], 'end of step 2: still only bodyB');
+
+        test.done();
+    },
+
+    deletionEventsPreserved: function(test){
+        var world = new World();
+        var bodyA = new Body();
+        var bodyB = new Body();
+        world.addBody(bodyA);
+        world.addBody(bodyB);
+
+        var eventsAfterStep1;
+
+        world.on('beginContact', function(){});
+        world.on('postBroadphase', function(){
+            world.removeBody(bodyA);
+        });
+
+        world.on('postStep', function(){
+            eventsAfterStep1 = world.getDeletionEvents();
+        });
+
+        world.step(1/60);
+
+        test.equal(eventsAfterStep1.length, 1);
+        test.equal(eventsAfterStep1[0].bodyId, bodyA.id);
+        test.equal(eventsAfterStep1[0].bodyIndex, 0);
+        test.equal(typeof eventsAfterStep1[0].stepTime, 'number');
+
+        world.step(1/60);
+        test.equal(world.getDeletionEvents().length, 0, 'events cleared in next step');
+
+        test.done();
+    },
+
+    deferredRemovalDuringStep_allowsRemainingContacts: function(test){
+        var world = new World();
+        var bodyA = new Body({ mass: 1, position: [0, 0] });
+        var bodyB = new Body({ mass: 1, position: [0.5, 0] });
+        var bodyC = new Body({ mass: 1, position: [1.0, 0] });
+        bodyA.addShape(new Circle({ radius: 1 }));
+        bodyB.addShape(new Circle({ radius: 1 }));
+        bodyC.addShape(new Circle({ radius: 1 }));
+        world.addBody(bodyA);
+        world.addBody(bodyB);
+        world.addBody(bodyC);
+
+        var beginContactCount = 0;
+        var removedInCallback = false;
+        world.on('beginContact', function(evt){
+            beginContactCount++;
+            if(!removedInCallback){
+                world.removeBody(bodyB);
+                removedInCallback = true;
+            }
+        });
+
+        world.step(1/60);
+
+        test.ok(beginContactCount >= 2, 'remaining contacts still processed after deferred removal');
+        test.equal(world.bodies.length, 2, 'bodyB removed, A and C remain');
+
+        test.done();
+    },
+
     "removes relevant pairs from disabledBodyCollisionPairs": function(test){
         var body1 = new Body({id: 1}),
             body2 = new Body({id: 2}),
