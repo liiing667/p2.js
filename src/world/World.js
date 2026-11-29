@@ -908,6 +908,26 @@ function runNarrowphase(world, np, bi, si, xi, ai, bj, sj, xj, aj, cm, glen){
 
         if(numContacts){
 
+            // --- Diagnostic: material-flow anchor ---
+            // Log material key, friction coefficient, and shape index for each contact.
+            // When multiple shapes on the same body contact another body, this output
+            // enables pairwise comparison to verify that each shape uses its own
+            // material combination (e.g. feet vs cape on the same character body).
+            if (si.material && sj.material) {
+                var idxI = bi.shapes.indexOf(si);
+                var idxJ = bj.shapes.indexOf(sj);
+                var multiShape = (bi.shapes.length > 1 || bj.shapes.length > 1);
+                var anchorTag = multiShape ? '[ANCHOR multi-shape]' : '[ANCHOR]';
+                console.log(
+                    anchorTag +
+                    ' bodyA=#' + bi.id + ' shapeA_idx=' + idxI +
+                    ' bodyB=#' + bj.id + ' shapeB_idx=' + idxJ +
+                    ' | matA=#' + si.material.id + ' matB=#' + sj.material.id +
+                    ' | friction=' + cm.friction +
+                    ' | cm_id=#' + cm.id
+                );
+            }
+
             if( bi.allowSleep &&
                 bi.type === Body.DYNAMIC &&
                 bi.sleepState  === Body.SLEEPING &&
