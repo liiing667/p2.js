@@ -126,9 +126,15 @@ Ray.prototype.update = function(){
 Ray.prototype.intersectBodies = function (result, bodies) {
     for (var i = 0, l = bodies.length; !result.shouldStop(this) && i < l; i++) {
         var body = bodies[i];
-        var aabb = body.getAABB();
-        if(aabb.overlapsRay(this) >= 0 || aabb.containsPoint(this.from)){
+        // When world is stepping, skip AABB pre-check since body positions
+        // may have changed mid-step. intersectBody uses step-start positions.
+        if (body.world && body.world.stepping) {
             this.intersectBody(result, body);
+        } else {
+            var aabb = body.getAABB();
+            if(aabb.overlapsRay(this) >= 0 || aabb.containsPoint(this.from)){
+                this.intersectBody(result, body);
+            }
         }
     }
 };
@@ -162,9 +168,19 @@ Ray.prototype.intersectBody = function (result, body) {
         }
 
         // Get world angle and position of the shape
-        vec2.rotate(worldPosition, shape.position, body.angle);
-        vec2.add(worldPosition, worldPosition, body.position);
-        var worldAngle = shape.angle + body.angle;
+        // Use step-start snapshot when world is stepping, so mid-step raycasts
+        // hit bodies at their positions from the beginning of the step
+        var bodyAngle, bodyPos;
+        if (body.world && body.world.stepping) {
+            bodyAngle = body.previousAngle;
+            bodyPos = body.previousPosition;
+        } else {
+            bodyAngle = body.angle;
+            bodyPos = body.position;
+        }
+        vec2.rotate(worldPosition, shape.position, bodyAngle);
+        vec2.add(worldPosition, worldPosition, bodyPos);
+        var worldAngle = shape.angle + bodyAngle;
 
         this.intersectShape(
             result,
@@ -242,6 +258,8 @@ Ray.prototype.reportIntersection = function(result, fraction, normal, faceIndex)
         return;
     }
 
+    var stepping = body && body.world && body.world.stepping;
+
     switch(this.mode){
 
     case Ray.ALL:
@@ -252,6 +270,10 @@ Ray.prototype.reportIntersection = function(result, fraction, normal, faceIndex)
             fraction,
             faceIndex
         );
+        if (body) {
+            var hpAll = stepping ? result.hitPointStep : result.hitPointPost;
+            vec2.lerp(hpAll, this.from, this.to, fraction);
+        }
         this.callback(result);
         break;
 
@@ -266,6 +288,10 @@ Ray.prototype.reportIntersection = function(result, fraction, normal, faceIndex)
                 fraction,
                 faceIndex
             );
+            if (body) {
+                var hpClosest = stepping ? result.hitPointStep : result.hitPointPost;
+                vec2.lerp(hpClosest, this.from, this.to, fraction);
+            }
         }
         break;
 
@@ -279,6 +305,10 @@ Ray.prototype.reportIntersection = function(result, fraction, normal, faceIndex)
             fraction,
             faceIndex
         );
+        if (body) {
+            var hpAny = stepping ? result.hitPointStep : result.hitPointPost;
+            vec2.lerp(hpAny, this.from, this.to, fraction);
+        }
         break;
     }
 };

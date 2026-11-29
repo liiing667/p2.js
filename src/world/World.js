@@ -558,6 +558,13 @@ World.prototype.internalStep = function(dt){
 
     this.lastTimeStep = dt;
 
+    // Snapshot body positions at start of step for mid-step raycasts
+    for(var i=0; i!==Nbodies; i++){
+        var b = bodies[i];
+        vec2.copy(b.previousPosition, b.position);
+        b.previousAngle = b.angle;
+    }
+
     // Update approximate friction gravity.
     if(this.useWorldGravityAsFrictionGravity){
         var gravityLen = vec2.length(this.gravity);
@@ -1325,9 +1332,25 @@ var tmpArray = [];
  */
 World.prototype.raycast = function(result, ray){
 
+    // Reset transient state so the same result object can be reused
+    // across multiple raycasts (e.g. during-step and post-step).
+    // hitPointStep and hitPointPost are intentionally preserved.
+    result.isStopped = false;
+    result.fraction = -1;
+
     // Get all bodies within the ray AABB
     ray.getAABB(tmpAABB);
-    this.broadphase.aabbQuery(this, tmpAABB, tmpArray);
+    if (this.stepping) {
+        // When stepping, pass all bodies. Mid-step raycasts use
+        // step-start positions, so the broadphase (which tracks
+        // current positions) would miss bodies that have moved.
+        var bodies = this.bodies;
+        for (var i = 0; i < bodies.length; i++) {
+            tmpArray.push(bodies[i]);
+        }
+    } else {
+        this.broadphase.aabbQuery(this, tmpAABB, tmpArray);
+    }
     ray.intersectBodies(result, tmpArray);
     tmpArray.length = 0;
 

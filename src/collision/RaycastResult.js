@@ -48,6 +48,18 @@ function RaycastResult(){
 	 * @property {Boolean} isStopped
 	 */
 	this.isStopped = false;
+
+	/**
+	 * Hit point from a raycast during World.step (when world.stepping is true).
+	 * @property {array} hitPointStep
+	 */
+	this.hitPointStep = vec2.create();
+
+	/**
+	 * Hit point from a raycast after World.step (when world.stepping is false).
+	 * @property {array} hitPointPost
+	 */
+	this.hitPointPost = vec2.create();
 }
 
 /**
@@ -61,6 +73,8 @@ RaycastResult.prototype.reset = function () {
 	this.faceIndex = -1;
 	this.fraction = -1;
 	this.isStopped = false;
+	vec2.set(this.hitPointStep, 0, 0);
+	vec2.set(this.hitPointPost, 0, 0);
 };
 
 /**
