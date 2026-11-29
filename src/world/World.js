@@ -669,6 +669,31 @@ World.prototype.internalStep = function(dt){
         }
     }
 
+    // Wake up constraint-connected sleeping bodies.
+    // When one dynamic body in a constraint island is awake,
+    // all connected dynamic bodies must also be awake so that
+    // updateSolveMassProperties assigns them proper inverse masses
+    // and constraint solving moves them correctly.
+    var Nconstraints = constraints.length;
+    var needsAnotherPass = true;
+    while(needsAnotherPass){
+        needsAnotherPass = false;
+        for(var i=0; i!==Nconstraints; i++){
+            var c = constraints[i];
+            var bodyA = c.bodyA;
+            var bodyB = c.bodyB;
+            if(bodyA.type === Body.DYNAMIC && bodyB.type === Body.DYNAMIC){
+                if(bodyA.sleepState === Body.AWAKE && bodyB.sleepState === Body.SLEEPING){
+                    bodyB.wakeUp();
+                    needsAnotherPass = true;
+                } else if(bodyB.sleepState === Body.AWAKE && bodyA.sleepState === Body.SLEEPING){
+                    bodyA.wakeUp();
+                    needsAnotherPass = true;
+                }
+            }
+        }
+    }
+
     // Emit end overlap events
     if(this.has('endContact')){
         this.overlapKeeper.getEndOverlaps(endOverlaps);
