@@ -33,15 +33,14 @@ TupleDictionary.prototype.getKey = function(id1, id2) {
     id1 = id1|0;
     id2 = id2|0;
 
-    if ( (id1|0) === (id2|0) ){
+    if (id1 === id2){
         return -1;
     }
 
-    // valid for values < 2^16
-    return ((id1|0) > (id2|0) ?
-        (id1 << 16) | (id2 & 0xFFFF) :
-        (id2 << 16) | (id1 & 0xFFFF))|0
-        ;
+    // Use multiplication instead of bitwise shift to avoid 32-bit overflow.
+    // JavaScript numbers have 53-bit integer precision, so id * 65536 + other
+    // is safe for shape IDs up to ~1.4e14.
+    return id1 > id2 ? id1 * 65536 + id2 : id2 * 65536 + id1;
 };
 
 /**
@@ -50,7 +49,6 @@ TupleDictionary.prototype.getKey = function(id1, id2) {
  * @return {Object}
  */
 TupleDictionary.prototype.getByKey = function(key) {
-    key = key|0;
     return this.data[key];
 };
 

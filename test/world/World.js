@@ -405,4 +405,54 @@ exports.events = {
 
         test.done();
     },
+
+    beginContact_shapeSwap : function(test){
+        var world = new World();
+        var bodyA = new Body({ mass:1, position:[0,0] });
+        var bodyB = new Body({ mass:1, position:[0,0] });
+        world.addBody(bodyA);
+        world.addBody(bodyB);
+        var shapeOld = new Circle({ radius: 1 });
+        var shapeOther = new Circle({ radius: 1 });
+        bodyA.addShape(shapeOld);
+        bodyB.addShape(shapeOther);
+        var beginContactHits = 0,
+            endContactHits = 0,
+            lastBeginEvent = null,
+            lastEndEvent = null;
+        world.on('beginContact',function(evt){
+            beginContactHits++;
+            lastBeginEvent = evt;
+        });
+        world.on('endContact',function(evt){
+            endContactHits++;
+            lastEndEvent = evt;
+        });
+
+        // Step 1: establish initial contact
+        world.step(1/60);
+        test.equal(beginContactHits, 1);
+        test.equal(endContactHits, 0);
+
+        // Shape swap between steps
+        bodyA.removeShape(shapeOld);
+        var shapeNew = new Circle({ radius: 1 });
+        bodyA.addShape(shapeNew);
+
+        // Step 2: should fire endContact for old shape + beginContact for new shape
+        world.step(1/60);
+        test.equal(beginContactHits, 2);
+        test.equal(endContactHits, 1);
+
+        // End event must reference the old shape
+        test.ok(lastEndEvent.shapeA === shapeOld || lastEndEvent.shapeB === shapeOld);
+
+        // Begin event must reference the new shape
+        test.ok(lastBeginEvent.shapeA === shapeNew || lastBeginEvent.shapeB === shapeNew);
+
+        // New contact should provide contact equations
+        test.ok(lastBeginEvent.contactEquations.length > 0, 'beginContact should include contact equations');
+
+        test.done();
+    },
 };
