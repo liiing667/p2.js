@@ -525,6 +525,7 @@ declare module p2 {
         adjustCenterOfMass(): void;
         setZeroForce(): void;
         resetConstraintVelocity(): void;
+        teleport(position: number[], angle?: number): void;
         applyDamping(dy: number): void;
         wakeUp(): void;
         sleep(): void;

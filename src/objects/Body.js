@@ -1046,6 +1046,37 @@ Body.prototype.resetConstraintVelocity = function(){
     b.wlambda = 0;
 };
 
+var teleport_position = vec2create();
+
+/**
+ * Teleport the body to a new position and optionally a new angle.
+ * Unlike setting .position directly, this also updates .previousPosition
+ * so that continuous collision detection (CCD) and contact queries
+ * only scan segments starting from the new position. Normal physics
+ * integration is unaffected — .integrate() will still save the
+ * previous-frame position as usual on the next step.
+ *
+ * @method teleport
+ * @param {Array}  position  New world position.
+ * @param {Number} [angle]   New world angle. Omit to keep current angle.
+ *
+ * @example
+ *     // Teleport a fast bullet, then give it velocity toward a wall.
+ *     // CCD will only scan from the new position, not the old one.
+ *     bullet.teleport([10, 0]);
+ *     vec2.set(bullet.velocity, -3000, 0);
+ *     world.step(1 / 60);
+ */
+Body.prototype.teleport = function(position, angle){
+    vec2.copy(this.position, position);
+    vec2.copy(this.previousPosition, position);
+    if(angle !== undefined){
+        this.angle = angle;
+        this.previousAngle = angle;
+    }
+    this.aabbNeedsUpdate = true;
+};
+
 Body.prototype.addConstraintVelocity = function(){
     var b = this,
         v = b.velocity;
